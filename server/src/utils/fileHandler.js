@@ -5,6 +5,7 @@
 
 const fs = require("fs").promises;
 const path = require("path");
+const crypto = require("crypto");
 
 /**
  * Read and parse a JSON file
@@ -32,9 +33,11 @@ async function readJSONFile(filePath) {
  * @returns {Promise<void>}
  */
 async function writeJSONFile(filePath, data) {
+  // Unique temp name so concurrent writes to the same file don't clobber
+  // each other's temp file before the rename
+  const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   try {
     const jsonString = JSON.stringify(data, null, 2);
-    const tempPath = `${filePath}.tmp`;
 
     // Write to temporary file first
     await fs.writeFile(tempPath, jsonString, "utf8");
@@ -42,6 +45,8 @@ async function writeJSONFile(filePath, data) {
     // Atomically rename temp file to target file
     await fs.rename(tempPath, filePath);
   } catch (error) {
+    // Don't leave orphaned temp files behind on failure
+    await fs.unlink(tempPath).catch(() => {});
     throw new Error(`Failed to write JSON file ${filePath}: ${error.message}`);
   }
 }
